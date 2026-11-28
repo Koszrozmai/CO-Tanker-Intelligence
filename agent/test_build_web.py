@@ -13,6 +13,13 @@ class PublishedAppTests(unittest.TestCase):
         self.assertIn('value="social"',html)
         self.assertIn("modules['always_on_ui']",html)
         self.assertIn('sireDeckTrainer',html)
+    def test_published_dashboard_keeps_current_launch_actions(self):
+        html = prepare((APP / 'index.html').read_text(encoding='utf-8'))
+        self.assertIn('id="mediaShortcut"', html)
+        self.assertIn('id="leadMediaArticle"', html)
+        self.assertIn('class="watch-dock"', html)
+        self.assertIn('id="watchDirectory"', html)
+
     def test_build_idempotent(self):
         html=prepare((APP/'index.html').read_text(encoding='utf-8'))
         self.assertEqual(prepare(html),html)

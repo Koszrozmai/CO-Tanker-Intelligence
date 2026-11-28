@@ -1,3 +1,3 @@
-# CO Tanker Intelligence 1.6
+# CO Tanker Intelligence 2.9.2
 
-Zacznij od **START_v1.6_PL.md**. Wydanie obejmuje prywatną aplikację online, samodzielny HTML, folder Windows_Chrome z rozszerzeniem Manifest V3, katalog docs z PWA i osobny wariant GitHub Actions. Wyniki testów znajdują się w **QA_v1.6.md**.
+[Uruchom pulpit w przeglądarce](https://koszrozmai.github.io/CO-Tanker-Intelligence/). Instrukcję dla Samsunga, aktualizacji i pracy offline znajdziesz w [README.md](README.md).

@@ -1,8 +1,24 @@
 """Prepare the GitHub Pages shell from the repository's technical-training edition."""
 from pathlib import Path
 import re
+import json
 
 APP = Path(__file__).resolve().parents[1] / 'docs'
+
+def release_payload():
+    """Use the distributable public collector feed for first launch without network."""
+    feed = json.loads((APP / 'data/intelligence.json').read_text(encoding='utf-8'))
+    if feed.get('schema_version') != 1 or not all(isinstance(feed.get(key), list) for key in ('sources', 'entries', 'lessons')):
+        raise ValueError('Invalid public release feed')
+    return json.dumps(feed, ensure_ascii=False, separators=(',', ':')).replace('<', r'\u003c')
+
+
+def embed_release(html, payload):
+    marker = r'^const RELEASE_REFERENCE = .*?;$'
+    result, count = re.subn(marker, lambda _: 'const RELEASE_REFERENCE = ' + payload + ';', html, flags=re.M)
+    if count != 1:
+        raise ValueError('Missing bundled reading edition')
+    return result
 
 def embed_current_watch(html):
     """Replace stale Watch JS in the monolithic HTML with the maintained source."""
@@ -20,7 +36,7 @@ def embed_current_watch(html):
     html = html[:match.start()] + wrapper + html[match.end():]
     if "provenanceLabel(e)" not in html:
         raise ValueError('New provenance UI not included in Watch bundle')
-    return html
+    return embed_release(html, release_payload())
 
 
 
@@ -68,3 +84,5 @@ def prepare(html):
 if __name__ == '__main__':
     index = APP / 'index.html'
     index.write_text(prepare(index.read_text()), encoding='utf-8')
+    reference = 'export const RELEASE_REFERENCE = ' + release_payload() + ';\n'
+    (APP / 'release_reference.js').write_text(reference, encoding='utf-8')

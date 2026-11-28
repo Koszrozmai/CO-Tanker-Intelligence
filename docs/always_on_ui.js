@@ -1,10 +1,10 @@
 import {RELEASE_REFERENCE} from './release_reference.js';
 
 const STORE='coIntelligenceAlwaysOnV1';
-const HOSTED='https://co-tanker-intelligence-watch.koszykrozmaity.chatgpt.site';
+const PUBLIC_DASHBOARD='https://koszrozmai.github.io/CO-Tanker-Intelligence/';
 const extension=location.protocol==='chrome-extension:';
 const localFile=location.protocol==='file:' || new URLSearchParams(location.search).has('standalone');
-const defaultURL=extension?HOSTED+'/data/intelligence.json':localFile?'':'./data/intelligence.json';
+const defaultURL=extension?new URL('data/intelligence.json',PUBLIC_DASHBOARD).href:localFile?'':'./data/intelligence.json';
 const expectedPublicURL=new URL('./data/intelligence.json',location.href).href;
 const $=id=>document.getElementById(id);
 function element(tag,css,value) {
@@ -34,9 +34,8 @@ function validateFeed(data) {
 function readStore(data) {
   const result=defaults();if(!data || typeof data!=='object')return result;
   for(const key of ['url','lastRead','lastVisit','lastError']) if(typeof data[key]==='string')result[key]=data[key].slice(0,800);
-  // Migrate older public PWA installations that accidentally used a private Watch
-  // or local-file URL; preserve explicit custom HTTPS feeds.
-  if(!result.url || (!extension && !localFile && (result.url.startsWith(HOSTED) || result.url.startsWith('file:'))))
+  // Ignore a saved file: URL when moving from the offline file to the web edition.
+  if(!result.url || (!extension && !localFile && result.url.startsWith('file:')))
     result.url=defaultURL;
   for(const key of ['seen','saved']) if(Array.isArray(data[key]))result[key]=data[key].filter(v=>typeof v==='string').slice(-2000);
   if(data.answers && typeof data.answers==='object')result.answers=Object.fromEntries(Object.entries(data.answers).filter(([k,v])=>k.length<=140 && Number.isInteger(v)&&v>=0&&v<=2).slice(-1000));
@@ -55,14 +54,86 @@ function save() {
   catch{storageError=true;}
   const hint=$('watchStorage');if(hint)hint.textContent=storageError?'Device storage is full or unavailable. Export a backup before leaving.':'';
 }
-function changeSet(field,key) {
-  const values=new Set(watch[field]);values.has(key)?values.delete(key):values.add(key);watch[field]=[...values].slice(-2000);
-}
 function button(label,click) {
   const b=element('button','button-outline small',label);b.type='button';b.addEventListener('click',click);return b;
 }
+function articleURL(value) {
+  try {
+    const u=new URL(value);
+    if(u.protocol!=='https:' || u.username || u.password)return '';
+    u.hash='';
+    for(const k of Array.from(u.searchParams.keys())) {
+      if(/^utm_/i.test(k) || ['fbclid','gclid'].includes(k))u.searchParams.delete(k);
+    }
+    u.searchParams.sort();
+    if(u.pathname!=='/')u.pathname=u.pathname.replace(/\/+$/,'');
+    return u.href;
+  }catch{return '';}
+}
+const mediaClasses=new Set(['editorial','social']);
+const mediaView=value=>value==='unofficial'||mediaClasses.has(value);
+const unix=value=>Date.parse(value)||0;
+function comparePublications(a,b) {
+  // Compare known publication dates first. Keep an unknown date unknown.
+  return unix(b.published)-unix(a.published) || unix(changedAt(b))-unix(changedAt(a)) || a.title.localeCompare(b.title,'pl');
+}
+function combineDeskFeed(primary,release,includeRelease) {
+  const sources=new Map(release.sources.map(s=>[s.id,s]));
+  for(const source of primary.sources){
+    const known=sources.get(source.id);
+    sources.set(source.id,{...known,...source,source_class:source.source_class||known?.source_class});
+  }
+  const aliases=new Map(),byURL=new Map(),ids=new Set(),entries=[];
+  function add(e) {
+    const url=articleURL(e.url);
+    if(ids.has(e.id))return;
+    ids.add(e.id);
+    const old=url && byURL.get(url);
+    if(old) {
+      const group=aliases.get(old.id)||[];
+      group.push(e);aliases.set(old.id,group);
+      return;
+    }
+    const source=sources.get(e.source_id);
+    const entry=e.source_class||!source?.source_class?e:{...e,source_class:source.source_class};
+    entries.push(entry);
+    if(url)byURL.set(url,entry);
+  }
+  // IDs, revisions and article content from the active feed remain authoritative.
+  primary.entries.forEach(add);
+  if(includeRelease && release!==primary)release.entries.forEach(add);
+  entries.sort(comparePublications);
+  return {...primary,entries,readable:entries.filter(e=>articleURL(e.url)),aliases};
+}
+let previousFeed=null,previousURL=null,preparedFeed=null;
 function feedData() {
-  return watch.cached || RELEASE_REFERENCE;
+  const primary=watch.cached || RELEASE_REFERENCE;
+  if(previousFeed!==primary || previousURL!==watch.url) {
+    const standard=!watch.url || watch.url===defaultURL || watch.url===expectedPublicURL;
+    preparedFeed=combineDeskFeed(primary,RELEASE_REFERENCE,standard);
+    previousFeed=primary;previousURL=watch.url;
+  }
+  return preparedFeed;
+}
+function sameArticleKeys(e,field,d=feedData()){
+  const articles=[e,...(d.aliases.get(e.id)||[])];
+  return articles.map(a=>field==='seen'?keyFor(a):a.id);
+}
+function marked(e,field,d=feedData()){
+  return sameArticleKeys(e,field,d).some(k=>watch[field].includes(k));
+}
+function toggleArticle(e,field){
+  const keys=sameArticleKeys(e,field);
+  if(keys.some(k=>watch[field].includes(k)))watch[field]=watch[field].filter(k=>!keys.includes(k));
+  else watch[field]=[...watch[field],keys[0]].slice(-2000);
+  save();render();
+}
+function readingStamp(d) {
+  const sync=watch.lastRead && watch.cached ? 'Ostatnie pobranie na urządzenie · '+date(watch.lastRead) : '';
+  const available=d.generated_at || d.reference_checked;
+  const when=available?'Zbiór z '+date(available):'Brak daty zbioru';
+  const local=localFile || navigator.onLine===false || !!(failure||watch.lastError);
+  return [local?'Kopia na urządzeniu':'',sync,when].filter(Boolean).join(' · ');
 }
 function isReference(d) {return ['REFERENCE_SNAPSHOT','NOT_DEPLOYED'].includes(d.collector_status)||!d.generated_at;}
 function statusLine(d) {
@@ -79,10 +150,11 @@ function passes(e,d) {
   const view=$('watchFilter')?.value||'all';
   const query=searchText($('watchSearch')?.value).trim();
   if(query && !searchText([e.title,e.topic,e.source_name,e.summary,e.source_label].join(' ')).includes(query))return false;
+  if(view==='unofficial')return ['editorial','social'].includes(e.source_class);
   if(['regulator','industry_body','editorial','social'].includes(view))return e.source_class===view;
   if(view==='last')return !isReference(d) && !!baseline && changedAt(e)>baseline;
-  if(view==='unread')return !watch.seen.includes(keyFor(e));
-  if(view==='saved')return watch.saved.includes(e.id);
+  if(view==='unread')return !marked(e,'seen',d);
+  if(view==='saved')return marked(e,'saved',d);
   if(view==='review')return e.scope!=='original';
   if(view==='original')return e.scope==='original';
   if(view==='europe')return ['Europe','Flag'].includes(e.region);
@@ -98,6 +170,12 @@ function provenanceLabel(e) {
 }
 function provenanceChip(e) {
   const node=element('span','watch-chip watch-provenance',provenanceLabel(e));
+  if(mediaClasses.has(e.source_class)){
+    node.classList.add('watch-media-chip');
+    const kind=e.source_class==='social'?'social':'editorial';
+    const icon=document.querySelector('#watchMediaControls [data-watch-view="'+kind+'"] svg');
+    if(icon)node.prepend(icon.cloneNode(true));
+  }
   node.title=e.publisher_review||'Weryfikuj informacje w źródle pierwotnym';
   return node;
 }
@@ -106,9 +184,11 @@ function article(e) {
   head.append(provenanceChip(e),element('span','watch-chip',e.source_name||e.source_id),element('span','watch-chip',e.topic||'General'));
   const title=element('h3','');title.append(link(e.url,e.title));
   card.append(head,title,element('p','micro',e.status_label||'Listing only · original pending'));
+  if(e.discovery_channel==='public_media')card.append(element('p','micro','Z publicznego indeksu mediów CO Tanker Intelligence'));
   if(e.summary)card.append(element('p','watch-summary',e.summary));
   const dates=[];
   if(e.published)dates.push('Opublikowano '+e.published);
+  else if(mediaClasses.has(e.source_class))dates.push('Data publikacji niepodana');
   if(e.updated_at_source)dates.push('Aktualizacja wydawcy '+e.updated_at_source);
   if(e.event_start)dates.push('Event '+e.event_start+(e.event_end?' – '+e.event_end:''));
   if(e.verified_at)dates.push('Sprawdzono oryginał '+e.verified_at.slice(0,10));
@@ -133,9 +213,9 @@ function article(e) {
       sourceLink.click();
     });
   }
-  const read=watch.seen.includes(keyFor(e)),saved=watch.saved.includes(e.id);
-  const readBtn=button(read?'Przeczytane':'Oznacz jako przeczytane',()=>{changeSet('seen',keyFor(e));save();render();});
-  const saveBtn=button(saved?'Zapisano':'Zapisz',()=>{changeSet('saved',e.id);save();render();});
+  const read=marked(e,'seen'),saved=marked(e,'saved');
+  const readBtn=button(read?'Przeczytane':'Oznacz jako przeczytane',()=>toggleArticle(e,'seen'));
+  const saveBtn=button(saved?'Zapisano':'Zapisz',()=>toggleArticle(e,'saved'));
   readBtn.setAttribute('aria-pressed',String(read));saveBtn.setAttribute('aria-pressed',String(saved));
   actions.append(sourceLink,readBtn,saveBtn);card.append(actions);return card;
 }
@@ -164,18 +244,26 @@ function renderLessons() {
 function renderBriefPreview(d) {
   const root=$('watchPreview');if(!root)return;
   root.replaceChildren();
-  const timestamp=e=>Date.parse(changedAt(e)||e.published||'')||0;
-  const latest=[...d.entries].filter(e=>{
-    try {const u=new URL(e.url);return u.protocol==='https:'&&!u.username&&!u.password;}catch{return false;}
-  }).sort((a,b)=>timestamp(b)-timestamp(a)).slice(0,3);
+  const eligible=d.readable;
+  const first=eligible.find(e=>e.source_class==='editorial' && e.link_scope!=='publisher_news_index');
+  const lead=$('mediaLead'),leadLink=$('leadMediaArticle');
+  if(lead && leadLink) {
+    lead.hidden=!first;
+    if(first) {
+      $('leadMediaMeta').textContent=[(first.source_name||first.source_id).split(' · ')[0],'nieoficjalne',first.published?'Opublikowano '+first.published:'Data publikacji niepodana'].join(' · ');
+      $('leadMediaTitle').textContent=first.title;leadLink.href=first.url;
+    } else leadLink.removeAttribute('href');
+  }
+  const latest=eligible.filter(e=>e!==first).slice(0,3);
   if(!latest.length) {
     root.append(element('p','briefing-preview-empty','Brak publikacji z poprawnym odnośnikiem. Sprawdź połączenie źródeł.'));
     return;
   }
   for(const e of latest) {
     const card=element('article','briefing-preview-item');
-    const shortDate=(e.published||e.updated_at_source||changedAt(e)||'').slice(0,10);
-    const meta=[provenanceLabel(e),e.source_name||e.source_id,e.topic,shortDate].filter(Boolean).join(' · ');
+    const shortDate=e.published?'Opublikowano '+e.published:e.updated_at_source?'Zaktualizowano '+e.updated_at_source:'';
+    const publisher=(e.source_name||e.source_id||'').split(' · ')[0];
+    const meta=[publisher,provenanceLabel(e),shortDate].filter(Boolean).join(' · ');
     const heading=element('h3','briefing-preview-headline');
     const sourceLink=link(e.url,e.title);
     heading.append(sourceLink);
@@ -195,10 +283,16 @@ function render() {
   const status=$('watchStatus');status.textContent=(pending?'Pobieranie… · ':'')+headline;
   $('watchError').textContent=failure || watch.lastError || '';
   $('watchStorage').textContent=storageError?'Pamięć urządzenia jest niedostępna lub pełna. Wyeksportuj kopię przed zamknięciem.':'';
-  const unread=d.entries.filter(e=>!watch.seen.includes(keyFor(e))).length;
+  const unread=d.entries.filter(e=>!marked(e,'seen',d)).length;
   const recent=(!isReference(d)&&baseline)?d.entries.filter(e=>changedAt(e)>baseline).length:null;
   const refreshButton=$('watchRefresh');
-  if(refreshButton){refreshButton.disabled=pending||!watch.url;refreshButton.textContent=pending?'Pobieranie…':'Odśwież aktualności';}
+  if(refreshButton){
+    refreshButton.disabled=pending||!watch.url;
+    refreshButton.setAttribute('aria-busy',String(pending));
+    const label=refreshButton.querySelector('span') || refreshButton;
+    label.textContent=pending?'Pobieranie…':'Odśwież aktualności';
+  }
+  if($('watchSyncStamp'))$('watchSyncStamp').textContent=readingStamp(d);
   const short=$('watchOverview');if(short)short.textContent=headline+' · '+(recent===null?unread+' nieprzeczytanych':recent+' nowych lub zmienionych od poprzedniej wizyty');
   renderBriefPreview(d);
   $('watchCounts').textContent=(isReference(d)?'Zbiór referencyjny':recent===null?'Pierwsza wizyta na urządzeniu':recent+' nowych lub zmienionych od poprzedniej wizyty')+' · '+unread+' nieprzeczytanych · '+d.lessons.length+' kart nauki';
@@ -206,8 +300,20 @@ function render() {
   $('watchBrief').textContent=briefing?'Przegląd dnia · '+briefing.day+' UTC · '+briefing.added+' nowych · '+briefing.amended+' zmienionych · '+briefing.checks+' przeglądów':'';
   const root=$('watchEntries');root.replaceChildren();const rows=d.entries.filter(e=>passes(e,d));
   const matches=$('watchMatches'),clear=$('watchClear');
+  const channel=$('watchMediaControls');
+  if(channel)channel.hidden=!mediaView($('watchFilter').value);
   if(matches)matches.textContent='Wyświetlono '+Math.min(rows.length,limit)+' z '+rows.length+' pasujących publikacji';
   if(clear)clear.hidden=($('watchFilter').value==='all'&&!$('watchSearch').value);
+  document.querySelectorAll('button[data-watch-view]').forEach(control=>{
+    const view=$('watchFilter').value;
+    const top=channel && !channel.contains(control) && control.dataset.watchView==='unofficial';
+    control.setAttribute('aria-pressed',String(top?mediaView(view):control.dataset.watchView===view));
+  });
+  const mediaDate=$('watchMediaDate');
+  if(mediaDate){
+    mediaDate.hidden=!d.media_checked;
+    if(d.media_checked)mediaDate.textContent='Wspólny indeks mediów i kanałów · '+d.media_checked.slice(0,10);
+  }
   for(const e of rows.slice(0,limit))root.append(article(e));
   if(!rows.length)root.append(element('p','subtle',$('watchFilter').value==='last'&&!baseline?'Po następnym otwarciu zobaczysz zmiany od tej wizyty.':'Brak pasujących publikacji.'));
   $('watchMore').hidden=rows.length<=limit;$('watchMarkAll').disabled=!rows.length;
@@ -228,10 +334,10 @@ function render() {
 async function getFeed(url, signal) {
   const target=new URL(url,location.href);
   if(!['http:','https:'].includes(target.protocol) || target.username || target.password || (target.origin!==location.origin&&target.protocol!=='https:'))throw Error('Enter a valid HTTPS feed');
-  const credentials=target.origin===location.origin?'same-origin':extension && target.origin===HOSTED?'include':'omit';
+  const credentials=target.origin===location.origin?'same-origin':'omit';
   const response=await fetch(target.href,{signal,cache:'no-store',credentials,referrerPolicy:'no-referrer'});
   if(!response.ok)throw Error('Feed returned HTTP '+response.status);
-  if((response.headers.get('content-type')||'').includes('text/html'))throw Error('Sign in through Open private Watch to use this hosted feed');
+  if((response.headers.get('content-type')||'').includes('text/html'))throw Error('Otrzymano stronę HTML. Sprawdź adres kanału JSON.');
   const max=2600000,reader=response.body?.getReader();
   if(!reader || Number(response.headers.get('content-length')||0)>max)throw Error('Feed exceeds the supported size or could not be read');
   const decoder=new TextDecoder();let body='',count=0;
@@ -247,9 +353,10 @@ async function refresh(force=false) {
     const d=await getFeed(watch.url,controller.signal);
     if(serial!==requestSerial)return;
     // A release placeholder or a failed source run may still contain useful older records.
-    if(d.collector_status==='NOT_DEPLOYED'&&!d.entries.length) {
-      watch.lastError='This feed has no collector run yet. Wyświetlam ostatni dostępny zbiór.';save();return;
+    if((d.collector_status==='NOT_DEPLOYED'||d.collector_status==='ALL_SOURCES_FAILED')&&!d.entries.length) {
+      watch.lastError='Brak wyników bieżącego przeglądu. Wyświetlam ostatni dostępny zbiór.';save();return;
     }
+    if(watch.cached?.entries.length && !isReference(watch.cached) && isReference(d))throw Error('Dostępna jest wyłącznie migawka wydania');
     if(watch.cached?.generated_at && d.generated_at && Date.parse(d.generated_at)<Date.parse(watch.cached.generated_at))throw Error('Źródło zwróciło starszy zbiór');
     watch.cached=d;watch.lastRead=new Date().toISOString();watch.lastError='';
     // Do not advance the last-visit baseline while merely refreshing the feed.
@@ -257,6 +364,12 @@ async function refresh(force=false) {
     if(d.generated_at && Number.isFinite(Date.parse(d.generated_at)))
       watch.lastVisit=d.generated_at;
     save();
+    const trigger=$('watchRefresh');
+    if(trigger && force){
+      trigger.dataset.synced='true';
+      window.clearTimeout(syncConfirmation);
+      syncConfirmation=window.setTimeout(()=>{delete trigger.dataset.synced;},1400);
+    }
   }catch(e){if(serial===requestSerial){failure='Nie udało się pobrać aktualności. '+(e.name==='AbortError'?'Przekroczono czas oczekiwania.':String(e.message||e))+'. Wyświetlam ostatni dostępny zbiór.';watch.lastError=failure;save();}}
   finally{clearTimeout(timeout);if(serial===requestSerial){pending=false;render();}}
 }
@@ -266,14 +379,55 @@ export function importWatchBackup(data) {
   requestSerial++;pending=false;watch=readStore(data);baseline=watch.lastVisit;failure='';save();render();
   if($('watchFeedUrl'))$('watchFeedUrl').value=watch.url;
 }
-let lastAttempt=0;
+let lastAttempt=0,syncConfirmation=0;
 export function onWatchPage() {
   render();if(watch.url&&!pending&&Date.now()-lastAttempt>20*60*1000){lastAttempt=Date.now();refresh();}
 }
+function wireReadingNavigation() {
+  const dock = document.querySelector('.watch-dock');
+  const more = dock?.querySelector('details');
+  const trigger = more?.querySelector('summary');
+  const filter = $('watchFilter');
+  document.querySelectorAll('[data-watch-view]').forEach(control => {
+    control.addEventListener('click', () => {
+      const choice = control.dataset.watchView;
+      if(control.hasAttribute('href')) $('watchSearch').value='';
+      filter.value=choice;
+      filter.dispatchEvent(new Event('change'));
+      // The catalogue is a separate optional disclosure. A media tap shows the list first.
+    });
+  });
+  if(!dock || !more) return;
+  function current() {
+    const page = location.hash.slice(1) || 'overview';
+    let secondary = false;
+    for(const a of dock.querySelectorAll('a[href^="#"]')) {
+      const selected = a.hash === '#'+page;
+      if(selected) a.setAttribute('aria-current','page');
+      else a.removeAttribute('aria-current');
+      if(selected && more.contains(a)) secondary=true;
+    }
+    trigger.classList.toggle('is-current',secondary);
+  }
+  dock.addEventListener('click',ev=>{
+    const a=ev.target.closest('a');
+    if(!a)return;
+    if(more.contains(a))trigger.focus();
+    more.open=false;
+  });
+  document.addEventListener('click',ev=>{if(more.open && !more.contains(ev.target))more.open=false;});
+  document.addEventListener('keydown',ev=>{if(ev.key==='Escape' && more.open){more.open=false;trigger.focus();}});
+  window.addEventListener('hashchange',()=>{more.open=false;current();});
+  current();
+}
+
 export function wireWatch() {
   if(!$('watchSaveUrl'))return;
+  wireReadingNavigation();
+  window.addEventListener('online',render);
+  window.addEventListener('offline',render);
   $('watchFeedUrl').value=watch.url;
-  $('watchHosted').href=HOSTED+'/#watch';
+  $('watchHosted').href=PUBLIC_DASHBOARD+'#watch';
   const reset=$('watchUseGithub');
   if(reset){reset.hidden=localFile||extension;reset.textContent='Przywróć domyślne źródło';}
   if(reset)reset.addEventListener('click',async()=>{
@@ -306,6 +460,6 @@ export function wireWatch() {
   for(const id of ['watchFilter','watchSearch'])$(id).addEventListener(id==='watchSearch'?'input':'change',()=>{limit=20;render();});
   // The overview and Watch share one refresh, even if both initialise at the same time.
   if(extension && watch.url===defaultURL) {
-    render();chrome.permissions.contains({origins:[HOSTED+'/*']}).then(granted=>{if(granted)onWatchPage();else lastAttempt=Date.now();}).catch(()=>{});
+    render();chrome.permissions.contains({origins:[new URL(PUBLIC_DASHBOARD).origin+'/*']}).then(granted=>{if(granted)onWatchPage();else lastAttempt=Date.now();}).catch(()=>{});
   } else onWatchPage();
 }

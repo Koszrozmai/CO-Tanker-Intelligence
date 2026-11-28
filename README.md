@@ -1,6 +1,8 @@
-# CO Tanker Intelligence 2.9
+# CO Tanker Intelligence 2.9.2
 
-Otwórz [pulpit CO](https://koszrozmai.github.io/CO-Tanker-Intelligence/). Na ekranie startowym wybierz aktualności, szkolenia techniczne lub trening SIRE 2.0. W aktualnościach można szukać według wydawcy i tematu oraz filtrować publikacje oficjalne, branżowe, przeczytane i zapisane.
+**[▶ Uruchom CO Tanker Intelligence](https://koszrozmai.github.io/CO-Tanker-Intelligence/)**
+
+Na pulpicie wybierz **Źródła nieoficjalne**, aby wyświetlić artykuły i nagrania. Wyróżniony artykuł otworzysz bezpośrednio u wydawcy.
 
 Na Samsungu otwórz program w Chrome i użyj polecenia **Zainstaluj aplikację** w menu przeglądarki. Samodzielny plik **Otworz_CO_Tanker_Offline.html** z pełnej paczki zawiera również przegląd publikacji ze wskazaną datą ostatniego pobrania. Link do artykułu u wydawcy wymaga internetu.
 
@@ -12,5 +14,4 @@ Dane prywatne, notatki i postęp przechowywane lokalnie w przeglądarce **nie sy
 
 **Status:** GitHub Pages wymaga aktywnego źródła `GitHub Actions` w ustawieniach Pages. Sprawdź działanie wdrożenia w zakładce Actions.
 
-## Uproszczony interfejs v1.9
-Na Samsungu jeden zwarty wybór modułu zamiast zdublowanej nawigacji. Na komputerze najważniejsze moduły są widoczne od razu, a pozostałe pod „Więcej modułów”. Dodatkowe karty na pulpicie są dostępne po rozwinięciu. **Wszystkie dotychczasowe opcje i dane pozostają dostępne.** Nowa nadrzędna reguła UI/UX znajduje się w [MASTER_PROMPT_CO_v2.2.md](MASTER_PROMPT_CO_v2.2.md).
+[Zasady rozwoju interfejsu](MASTER_PROMPT_CO_v2.2.md)

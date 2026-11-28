@@ -431,3 +431,196 @@ body {background:#f3f7f5; color:var(--ink); font:1rem/1.55 system-ui,sans-serif}
 .watch-card .button-outline[aria-pressed="true"] {background:#d5eadf;border-color:#448772}
 .watch-tools input,.watch-tools select {min-height:44px;font-size:1rem}
 @media(max-width:600px){.sea-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.sea-actions a{justify-content:center;text-align:center}.sea-actions a:first-child{grid-column:1/-1}.main-content{min-width:0}.watch-card,.watch-source {overflow-wrap:anywhere}}
+
+/* Sea Glass navigation and editorial desk */
+.sea-icon{flex:none;vertical-align:middle}
+.watch-dock{display:none}
+#page-overview .watch-overview{
+ position:relative;isolation:isolate;overflow:hidden;display:flex;align-items:center;justify-content:space-between;gap:16px;
+ padding:clamp(18px,3vw,28px);border:1px solid #265851;border-radius:18px;
+ background:radial-gradient(ellipse at 89% 120%,#397668 0,transparent 55%),linear-gradient(115deg,#103c43,#20594e);
+ color:#fff;box-shadow:0 6px 18px #173f4114
+}
+.watch-overview::after{content:"";position:absolute;pointer-events:none;z-index:-1;right:-48px;bottom:-142px;width:330px;height:320px;border-radius:50%;background:repeating-radial-gradient(ellipse at center,transparent 0 17px,#b6e2cb30 18px 19px,transparent 20px 32px)}
+#page-overview .watch-overview strong{display:block;color:white;font-size:clamp(20px,3.5vw,30px);letter-spacing:-.035em;line-height:1.17}
+#page-overview .watch-overview p{color:#deefe7;margin:7px 0 0;line-height:1.55;max-width:68ch}
+#page-overview .watch-overview a{color:#143f38;background:#f3faf6;border-color:transparent;white-space:nowrap}
+#page-overview .sea-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:12px 0 20px}
+#page-overview .sea-actions a{display:flex;align-items:center;justify-content:flex-start;gap:10px;text-align:left;text-decoration:none;min-height:52px;padding:9px 13px;background:#fcfefd;border:1px solid #bbd3c9;border-radius:12px;color:#174b44;font-size:14px;font-weight:700;line-height:1.28}
+#page-overview .sea-actions a:first-child{background:#dfefe7;border-color:#9fc3b1}
+.desktop-extra,.watch-advanced{border:1px solid #bad1c7;background:#fafdfb;color:#204a42;border-radius:12px}
+.desktop-extra{padding:0 14px;margin:18px 0}
+.desktop-extra>summary,.watch-advanced>summary,.watch-directory summary{cursor:pointer;min-height:44px;display:flex;align-items:center;gap:8px;font-weight:700}
+.desktop-extra>summary::after,.watch-advanced>summary::after,.watch-directory summary::after{content:"";display:block;width:7px;height:7px;border:solid currentColor;border-width:0 1.7px 1.7px 0;transform:rotate(45deg);margin-left:auto;margin-right:4px;transition:transform .18s}
+.desktop-extra[open]>summary::after,.watch-advanced[open]>summary::after,.watch-directory details[open]>summary::after{transform:rotate(225deg)}
+.watch-advanced{padding:0 12px}
+.watch-advanced .watch-tools{padding:0 0 12px}
+.watch-filters{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin:10px 0}
+.watch-filters button,.watch-directory a{font:inherit;font-weight:650;font-size:13px;min-height:40px;line-height:1.3;border:1px solid #adc8bb;border-radius:10px;color:#1e5047;background:#fff;cursor:pointer;padding:6px 11px}
+.watch-filters button[aria-pressed="true"]{color:#fff;background:#18564b;border-color:#18564b}
+.watch-search-row{display:grid;gap:8px;grid-template-columns:minmax(0,1.6fr) minmax(190px,1fr);align-items:start}
+.watch-search-row>.watch-field{margin:0;color:#22493f}
+.watch-search-row input{width:100%;min-height:44px}
+.watch-directory{border:1px solid #b3cfc1;border-left:4px solid #498770;border-radius:12px;background:#f1f7f3;color:#22483d;padding:0 12px;margin:10px 0 14px}
+.watch-directory a{display:inline-flex;align-items:center;gap:5px;text-decoration:none}
+.watch-directory p{margin:3px 0 8px;color:#3c594e;font-size:13px}
+.watch-directory-links{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 12px}
+.watch-directory details[open] summary{border-bottom:1px solid #cbded3;margin-bottom:8px}
+.watch-directory [hidden]{display:none!important}
+#page-watch .watch-card button[aria-pressed="true"]{background:#d9eee2;color:#154637;border-color:#8ebba7}
+html:has(.watch-dock) :focus-visible{outline:3px solid #c56f1f;outline-offset:3px}
+.briefing-preview-item,.sea-actions a,.watch-filters button,.watch-directory a{transition:background-color .16s,border-color .16s,box-shadow .16s,transform .16s}
+@media(hover:hover){.sea-actions a:hover,.briefing-preview-item:hover,.watch-directory a:hover{transform:translateY(-2px);box-shadow:0 5px 12px #16463e17}}
+@keyframes co-view-in{from{opacity:.4;transform:translateY(4px)}to{opacity:1;transform:none}}
+.page.active{animation:co-view-in .16s ease-out}
+html:has(#page-overview.active) .top-actions,html:has(#page-watch.active) .top-actions{display:none}
+@media(max-width:900px){
+ .app-shell .sidebar .mobile-module-jump,.sidebar .mobile-module-jump[for="mobileJump"]{display:none!important}
+ .sidebar:has(.mobile-module-jump){display:none!important}
+ body{padding-bottom:calc(76px + env(safe-area-inset-bottom,0px))}
+ .watch-dock{position:fixed;z-index:60;bottom:0;inset-inline:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px;padding:5px max(5px,env(safe-area-inset-right)) calc(5px + env(safe-area-inset-bottom)) max(5px,env(safe-area-inset-left));background:#f7fcf9f5;border-top:1px solid #a9c9b9;box-shadow:0 -4px 18px #173d3c17;backdrop-filter:blur(12px)}
+ .watch-dock>a,.watch-dock>details>summary{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:48px;cursor:pointer;color:#3e5c53;text-decoration:none;list-style:none;font:650 11px/1.2 system-ui;border-radius:10px}
+ .watch-dock summary::-webkit-details-marker{display:none}
+ .watch-dock>a[aria-current],.watch-dock summary.is-current,.watch-dock details[open]>summary{background:#d8ece1;color:#164e41}
+ .dock-menu{position:absolute;right:max(8px,env(safe-area-inset-right));bottom:calc(100% + 4px);display:grid;width:min(320px,calc(100vw - 16px));max-height:65dvh;overflow:auto;background:#fff;border:1px solid #a9c9b9;box-shadow:0 8px 26px #153a3c28;border-radius:14px;padding:6px}
+ .dock-menu a{display:flex;align-items:center;gap:10px;min-height:44px;padding:5px 12px;color:#204d41;border-radius:8px;text-decoration:none;font:650 14px/1.35 system-ui}
+ .dock-menu a[aria-current],.dock-menu a:hover{background:#e6f3eb}
+ #toast{bottom:calc(75px + env(safe-area-inset-bottom))!important}
+}
+@media(max-width:580px){
+ #page-overview .sea-actions{gap:6px;margin:9px 0 15px}
+ #page-overview .sea-actions a{flex-direction:column;align-items:flex-start;justify-content:center;gap:5px;padding:8px;font-size:12px;min-height:64px}
+ #page-overview .watch-overview{gap:10px;padding:15px}
+ #page-overview .watch-overview p{font-size:12px}
+ #page-overview .watch-overview a{min-width:44px;min-height:44px;display:grid;place-items:center;padding:7px}
+ .watch-search-row{grid-template-columns:1fr}.watch-filters{gap:5px}.watch-filters button{min-height:44px;padding:6px 8px}
+}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:0s!important;animation-iteration-count:1!important;transition-duration:0s!important;scroll-behavior:auto!important}.briefing-preview-item:hover,.sea-actions a:hover,.watch-directory a:hover{transform:none}}
+@media print{.watch-dock{display:none!important}body{padding-bottom:0}}
+
+.sidebar-media{display:flex;gap:10px;align-items:center;color:inherit;text-decoration:none;font-weight:650;min-height:44px;padding:4px 10px}.sidebar-media:hover{text-decoration:underline}
+
+/* Bundled interface icons
+ISC License
+
+Copyright (c) 2026 Lucide Icons and Contributors
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+
+---
+
+The following Lucide icons are derived from the Feather project:
+
+airplay, alert-circle, alert-octagon, alert-triangle, aperture, arrow-down-circle, arrow-down-left, arrow-down-right, arrow-down, arrow-left-circle, arrow-left, arrow-right-circle, arrow-right, arrow-up-circle, arrow-up-left, arrow-up-right, arrow-up, at-sign, calendar, cast, check, chevron-down, chevron-left, chevron-right, chevron-up, chevrons-down, chevrons-left, chevrons-right, chevrons-up, circle, clipboard, clock, code, columns, command, compass, corner-down-left, corner-down-right, corner-left-down, corner-left-up, corner-right-down, corner-right-up, corner-up-left, corner-up-right, crosshair, database, divide-circle, divide-square, dollar-sign, download, external-link, feather, frown, hash, headphones, help-circle, info, italic, key, layout, life-buoy, link-2, link, loader, lock, log-in, log-out, maximize, meh, minimize, minimize-2, minus-circle, minus-square, minus, monitor, moon, more-horizontal, more-vertical, move, music, navigation-2, navigation, octagon, pause-circle, percent, plus-circle, plus-square, plus, power, radio, rss, search, server, share, shopping-bag, sidebar, smartphone, smile, square, table-2, tablet, target, terminal, trash-2, trash, triangle, tv, type, upload, x-circle, x-octagon, x-square, x, zoom-in, zoom-out
+
+The MIT License (MIT) (for the icons listed above)
+
+Copyright (c) 2013-present Cole Bemis
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+*/
+
+#page-overview .watch-overview{flex-wrap:nowrap}
+#page-overview .watch-overview>div{min-width:0;flex:1 1 auto}
+#page-overview #watchOverview{color:#e6f5ed!important;font-size:13px!important;font-weight:450;line-height:1.5}
+#page-overview .watch-overview a{display:inline-flex;width:auto;flex:0 0 auto;gap:5px;align-items:center;justify-content:center;padding:8px 12px;font-size:14px;color:#153f38}
+#page-overview .sea-actions a:first-child{grid-column:auto}
+#page-overview .briefing-preview-meta{font-size:12px;color:#446355;line-height:1.4;font-weight:580}
+#page-overview .briefing-preview-headline{margin:.32rem 0 0;line-height:1.34}
+#page-overview .briefing-preview-headline a{font:inherit;font-size:clamp(16px,2.3vw,20px);line-height:1.32;color:#123e42}
+#page-overview .briefing-preview-item{padding:14px 16px}
+@media(max-width:580px){#page-overview .watch-overview a{min-width:48px;flex-direction:column;font-size:12px;gap:0}#page-overview .sea-actions a{align-self:stretch;overflow-wrap:anywhere}#page-overview #watchOverview{font-size:12px!important}}
+
+/* Sea Glass 2.9.2: the watch desk and publisher view. */
+#page-overview .watch-overview .media-primary {
+  display:inline-flex; align-items:center; justify-content:center; gap:.55rem;
+  min-height:48px; max-width:100%; padding:.64rem 1rem;
+  border:1px solid #bad8c7; border-radius:.75rem; color:#123e36; background:#f1faf3;
+  font-size:1rem; font-weight:720; white-space:normal; text-align:center; line-height:1.2; text-decoration:none;
+}
+#page-overview .watch-overview .media-primary svg { width:1.25rem; height:1.25rem; }
+#page-overview .media-lead {
+  position:relative; margin:.66rem 0 0; padding:.72rem 1rem .78rem 1.16rem; border:1px solid #b5cfc2;
+  border-radius:.8rem; background:#f6fbf7; color:#173e37; overflow:hidden;
+}
+#page-overview .media-lead::before { content:""; position:absolute; inset:0 auto 0 0; width:4px; background:#487b65; }
+#page-overview .lead-media-meta { color:#3f6356; font-weight:620; font-size:.8125rem; line-height:1.45; }
+#leadMediaArticle { display:flex; align-items:center; justify-content:space-between; gap:.85rem; min-height:44px; color:#163f37; font-size:1.08rem; font-weight:700; text-decoration:none; line-height:1.35; }
+#leadMediaArticle .sea-icon { width:1rem; height:1rem; color:#3d6958; }
+#page-overview .sea-actions a:first-child { background:#fcfefd; border-color:#bbd3c9; }
+#watchMediaControls[hidden], #mediaLead[hidden] { display:none; }
+#page-watch .watch-channels { display:flex; gap:.35rem; padding:.32rem; align-items:stretch; flex-wrap:wrap; max-width:100%; border:1px solid #bad0c5; border-radius:.85rem; background:#ecf4ef; margin:0 0 .8rem; }
+#page-watch .watch-channels button { display:inline-flex; align-items:center; justify-content:center; gap:.4rem; margin:0; background:transparent; color:#2b5045; border:1px solid transparent; white-space:normal; }
+#page-watch .watch-channels button[aria-pressed=true] { color:#16483b; background:white; border-color:#a3c1b2; box-shadow:0 2px 5px #25513a12; }
+#page-watch .watch-channels svg { width:1.05rem; height:1.05rem; }
+.watch-filters button { position:relative; min-height:44px; transition:background-color .16s, color .16s, border-color .16s, transform .12s; }
+.watch-filters button::after { content:""; position:absolute; height:2px; border-radius:2px; left:22%; right:22%; bottom:4px; background:currentColor; transform:scaleX(0); transition:transform .16s ease; }
+.watch-filters button[aria-pressed=true]::after { transform:scaleX(1); }
+.watch-media-chip { display:inline-flex; align-items:center; gap:.3em; }
+.watch-media-chip svg { height:1em; width:1em; }
+.watch-sync-stamp { color:#39594e; font-size:.86rem; line-height:1.4; margin:.1rem 0 .72rem; }
+#watchStatus { margin-bottom:.25rem; }
+#page-watch .sync-action { display:inline-flex; align-items:center; gap:.44rem; min-height:44px; }
+.sync-action .sea-icon { width:1.05rem; height:1.05rem; }
+.sync-action[aria-busy=true] .sea-icon { animation:watch-desk-turn .9s linear infinite; }
+.sync-action[data-synced] { background:#e1f1e6; color:#20543d; }
+.sync-action[data-synced] .sea-icon { display:none; }
+.sync-action[data-synced]::before { content:"✓"; font-weight:750; }
+@keyframes watch-desk-turn { to {transform:rotate(360deg);} }
+.watch-directory .watch-directory-links a { font-size:.88rem; min-height:44px; }
+#page-watch .watch-directory { margin:.55rem 0 .85rem; }
+.watch-directory details[open] .watch-directory-links { animation:watch-desk-show .16s ease-out; }
+@keyframes watch-desk-show { from {opacity:0;transform:translateY(-2px);} to {opacity:1;transform:none;} }
+#mediaShortcut, #leadMediaArticle, .sea-actions a, #page-watch button, #watchDirectory summary { touch-action:manipulation; }
+:where(#page-overview,#page-watch) :is(a,button,summary,input,select):focus-visible { outline:3px solid #9b5015; outline-offset:3px; }
+@media(hover:hover) {
+  #page-overview .watch-overview .media-primary:hover { color:#103e30; background:white; box-shadow:0 4px 16px #102d3740; }
+  #leadMediaArticle:hover { color:#186452; text-decoration:underline; text-underline-offset:3px; }
+  #page-watch .watch-channels button:hover { background:#f8fcf9; }
+}
+@media(hover:none) {
+  .media-primary:active, .sea-actions a:active, .watch-channels button:active, #leadMediaArticle:active { transform:scale(.985); }
+}
+@media(max-width:580px) {
+  #page-overview .watch-overview { flex-direction:column; align-items:stretch; gap:.6rem; padding:.9rem 1rem; }
+  #page-overview .watch-overview .media-primary { flex-direction:row; width:100%; height:auto; }
+  #page-overview .watch-overview>div { width:auto; }
+  #page-overview .sea-actions a { align-items:center; text-align:center; padding:.45rem; min-height:52px; font-size:.86rem; }
+  #page-overview .media-lead { padding:.55rem .8rem .45rem .94rem; }
+  #leadMediaArticle { font-size:1rem; }
+  #page-watch .watch-channels { gap:.15rem; padding:.2rem; }
+  #page-watch .watch-channels button { font-size:.875rem; padding:.35rem .48rem; flex:1 1 6.05rem; line-height:1.25; }
+  #page-watch .watch-channels svg { width:.95rem; }
+  #page-watch > .section-heading { align-items:center; }
+}
+@media(prefers-reduced-motion:reduce) {
+  .sync-action[aria-busy=true] .sea-icon,.watch-directory details[open] .watch-directory-links { animation:none; }
+  .media-primary:active, .sea-actions a:active, .watch-channels button:active, #leadMediaArticle:active { transform:none; }
+  .watch-filters button, .watch-filters button::after { transition:none; }
+}
