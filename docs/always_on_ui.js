@@ -146,10 +146,17 @@ function statusLine(d) {
 function searchText(value) {
   return String(value || '').toLocaleLowerCase('pl').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/ł/g,'l');
 }
+function matchesQuery(entry, query, sources) {
+  const words = searchText(query).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  if (!words.length) return true;
+  const publisher = sources.find(source => source.id === entry.source_id);
+  const fields = searchText([entry.title, entry.topic, entry.source_name, entry.summary,
+    entry.source_label, publisher?.name, publisher?.url].join(' '));
+  return words.every(word => fields.includes(word));
+}
 function passes(e,d) {
   const view=$('watchFilter')?.value||'all';
-  const query=searchText($('watchSearch')?.value).trim();
-  if(query && !searchText([e.title,e.topic,e.source_name,e.summary,e.source_label].join(' ')).includes(query))return false;
+  if(!matchesQuery(e,$('watchSearch')?.value,d.sources))return false;
   if(view==='unofficial')return ['editorial','social'].includes(e.source_class);
   if(['regulator','industry_body','editorial','social'].includes(view))return e.source_class===view;
   if(view==='last')return !isReference(d) && !!baseline && changedAt(e)>baseline;

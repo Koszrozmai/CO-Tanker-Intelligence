@@ -46,3 +46,9 @@ test('normalization retains meaningful parameters and rejects non-HTTPS publishe
   assert.equal(ctx.articleURL('https://username@example.org/'),'');
   assert.equal(ctx.articleURL('javascript:void(0)'),'');
 });
+
+test('source search combines unordered words and folds Polish accents',()=>{
+ const publications=[{id:'psc',name:'Paris MoU',url:'https://parismou.org/'}];
+ assert.equal(ctx.matchesQuery({source_id:'psc',title:'Przegląd załogi'},'zalogi, parismou',publications),true);
+ assert.equal(ctx.matchesQuery({source_id:'psc',title:'Przegląd załogi'},'zalogi EMSA',publications),false);
+});
