@@ -624,3 +624,57 @@ SOFTWARE.
   .media-primary:active, .sea-actions a:active, .watch-channels button:active, #leadMediaArticle:active { transform:none; }
   .watch-filters button, .watch-filters button::after { transition:none; }
 }
+
+/* Sea Glass 2.9.3: meaningful maritime vector graphics, tactile animations, desktop icon parity. */
+
+.sidebar .nav-item .sea-icon{width:20px;height:20px;flex:none;color:#3d665c}
+.sidebar .nav-item.active .sea-icon{color:#124d43}
+.watch-card,.sire-trainer,.technical-card{min-width:0}
+#page-overview .watch-overview .watch-hero-art{
+  position:absolute;right:11rem;bottom:-10px;width:230px;height:124px;
+  color:#c8ecdc;opacity:.22;pointer-events:none;z-index:-1
+}
+.sire-heading-wrap{display:flex;align-items:flex-start;gap:14px}
+.sire-emblem{
+  flex:none;width:46px;height:46px;display:grid;place-items:center;
+  border-radius:12px;background:#d2eae0;border:1px solid #9dc3b4;color:#14564b
+}
+.sire-emblem svg{width:26px;height:26px}
+.watch-empty-state{
+  display:grid;justify-items:center;text-align:center;gap:6px;
+  padding:28px 18px;border:1px dashed #9fc0b4;border-radius:14px;background:#f7fbf9;color:#2e594f
+}
+.watch-empty-state svg{color:#3c7a6b;opacity:.85;margin-bottom:2px}
+.watch-empty-state strong{color:#123e42;font-size:15px}
+.watch-empty-state p{margin:0;max-width:46ch}
+#page-overview .briefing-preview-item,#page-overview .sea-actions a,#page-overview .media-lead{position:relative;overflow:hidden}
+@media(prefers-reduced-motion:no-preference){
+  .sidebar .nav-item:is(:hover,:focus-visible,.active) .sea-icon{animation:co-nav-pop .24s ease-out}
+  @keyframes co-nav-pop{50%{transform:translateY(-2px) scale(1.07)}}
+  #page-overview .watch-overview .watch-hero-art .radar-sweep{transform-origin:178px 46px;animation:co-radar-sweep 3.6s ease-out 1}
+  #page-overview .watch-overview:hover .watch-hero-art .radar-sweep{animation:co-radar-sweep .8s ease-out 1}
+  @keyframes co-radar-sweep{from{transform:rotate(-35deg);opacity:.35}50%{opacity:.95}to{transform:rotate(325deg);opacity:.35}}
+  #page-overview .watch-overview .watch-hero-art .hero-hull{animation:co-hull-in .55s ease-out}
+  @keyframes co-hull-in{from{opacity:0;transform:translateX(-10px)}to{opacity:1;transform:none}}
+  #page-overview :is(.briefing-preview-item,.sea-actions a,.media-lead)::after{
+    content:"";position:absolute;inset:0;pointer-events:none;
+    background:linear-gradient(112deg,transparent 30%,rgba(255,255,255,.45) 50%,transparent 70%);
+    transform:translateX(-125%);transition:transform .5s ease
+  }
+  #page-overview :is(.briefing-preview-item,.sea-actions a,.media-lead):is(:hover,:focus-visible)::after{transform:translateX(125%)}
+  #page-watch .watch-card:nth-child(-n+8){animation:co-card-in .22s ease-out both;animation-delay:calc(var(--card-i,0) * 28ms)}
+  @keyframes co-card-in{from{opacity:.3;transform:translateY(6px)}to{opacity:1;transform:none}}
+  #page-watch .watch-actions button[aria-pressed="true"]{animation:co-chip-tap .22s ease-out}
+  @keyframes co-chip-tap{50%{transform:scale(1.04)}}
+  #sireDetail{animation:co-view-in .2s ease-out}
+}
+@media(max-width:720px){
+  #page-overview .watch-overview .watch-hero-art{right:-12px;bottom:-14px;width:185px;opacity:.16}
+}
+@media(max-width:420px){.watch-actions button{min-height:44px}.watch-result-bar{gap:.45rem}.sire-emblem{width:40px;height:40px}.sire-emblem svg{width:22px;height:22px}}
+@media(prefers-reduced-motion:reduce){
+  .sidebar .nav-item .sea-icon,#page-watch .watch-card,#page-watch .watch-actions button,#sireDetail,.watch-hero-art *{animation:none!important;transition:none!important}
+  #page-overview :is(.briefing-preview-item,.sea-actions a,.media-lead)::after{display:none}
+}
+
+@media(max-width:800px){.sea-actions a,.top-actions button,.watch-result-bar button,.watch-empty-state button,.reference-short,.nav-more summary,.watch-actions button,.sire-btn{min-height:44px}.reference-short{display:inline-flex;align-items:center}}

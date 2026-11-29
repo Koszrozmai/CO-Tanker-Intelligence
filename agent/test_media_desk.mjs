@@ -30,6 +30,7 @@ test('mixed archive keeps private entries and aliases while recovering the bundl
   assert.equal(view.entries[1].summary,'Verified by reader');
   assert.equal(view.entries[1].source_class,'editorial');
   assert.equal(view.aliases.get('private-id')[0].id,'issue-one');
+  assert.equal(view.duplicatesMerged,1);
   assert.equal(view.readable.length,4);
   assert.deepEqual(Array.from(ctx.sameArticleKeys(view.entries[1],'seen',view)),['private-id@3','issue-one']);
   assert.deepEqual(Array.from(ctx.sameArticleKeys(view.entries[1],'saved',view)),['private-id','issue-one']);
@@ -47,8 +48,11 @@ test('normalization retains meaningful parameters and rejects non-HTTPS publishe
   assert.equal(ctx.articleURL('javascript:void(0)'),'');
 });
 
-test('source search combines unordered words and folds Polish accents',()=>{
+test('source search combines unordered PL/EN words, folds Polish accents and matches article domain',()=>{
  const publications=[{id:'psc',name:'Paris MoU',url:'https://parismou.org/'}];
- assert.equal(ctx.matchesQuery({source_id:'psc',title:'Przegląd załogi'},'zalogi, parismou',publications),true);
- assert.equal(ctx.matchesQuery({source_id:'psc',title:'Przegląd załogi'},'zalogi EMSA',publications),false);
+ const item={source_id:'psc',title:'Przegląd załogi — inspection',url:'https://cdn.parismou.org/news/psc-2026'};
+ const index=ctx.publicationText(item,publications[0]);
+ assert.equal(ctx.matchesQuery(index,ctx.queryWords('zalogi, parismou')),true);
+ assert.equal(ctx.matchesQuery(index,ctx.queryWords('inspection cdn.parismou.org')),true);
+ assert.equal(ctx.matchesQuery(index,ctx.queryWords('zalogi EMSA')),false);
 });
