@@ -17,6 +17,7 @@ from urllib.parse import urljoin, urlparse, urldefrag
 import requests
 from email.utils import parsedate_to_datetime
 from lxml import etree, html
+from briefing import enrich_entries, merge_description
 
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_OUTPUT = ROOT/'docs'/'data'/'intelligence.json'
@@ -144,7 +145,8 @@ def parse_feed(source, raw):
         url = canonical(source['url'],links[0].get('href') or clean(links[0].text),source['host'])
         stamp = item.xpath('string(*[local-name()="published" or local-name()="pubDate" or local-name()="date"][1])')
         if url and len(title) >= 17:
-            output.append({'title':title[:200],'url':url,'published':parse_date(stamp)})
+            description=item.xpath('string(*[local-name()="description" or local-name()="summary"][1])') or item.xpath('string(*[local-name()="group"]/*[local-name()="description"][1])')
+            output.append({'title':title[:200],'url':url,'published':parse_date(stamp),'description':description})
     return output
 
 
@@ -284,11 +286,13 @@ def run(sources, previous, session=None, delay=0):
                         previous_item.update(title=doc['title'], published=new_date, revision=prior['revision']+1, changed_at=current, updated_at=current,
                                              history=[prior,*previous_item.get('history',[])][:4])
                         state['last_change_detected']=current
+                    merge_description(previous_item,doc.get('description'))
                     continue
                 old[item_id]={'id':item_id,'source_id':src['id'],'source_name':src['name'],'title':doc['title'],'url':doc['url'],'topic':topic,
                     'region':src['region'],'published':doc.get('published'),'scope':'listing','legal_status':'under review','revision':1,'changed_at':current,'discovered_at':current,'last_seen':current,
                     **provenance(src),'link_scope':doc.get('link_scope','article'),
                     'status_label':listing_label(src)}
+                merge_description(old[item_id],doc.get('description'))
                 new+=1
                 state['last_change_detected']=current
             state.update(next_attempt=None,consecutive_failures=0,fetch_status='ok')
@@ -334,6 +338,7 @@ def main():
     if not isinstance(prior,dict) or not isinstance(prior.get('entries'),list) or not isinstance(prior.get('sources'),list):
         sys.exit('Existing feed is invalid. Restore the previous snapshot before writing.')
     result=run(sources,prior,delay=max(0,min(a.delay,3)))
+    result['briefing_collection']=enrich_entries(result['entries'],{s['id']:s for s in sources})
     temp=out.with_suffix('.tmp');temp.write_text(json.dumps(result,ensure_ascii=False,indent=2),encoding='utf-8');temp.replace(out)
     print('Collector completed:',result['new_links_this_run'],'new links; successful sources',sum(x['ok'] for x in result['sources']),'/',len(sources),'output:',out)
     if not any(x['ok'] for x in result['sources']):print('WARNING: All sources failed; status retained in public feed',file=sys.stderr)
