@@ -38,6 +38,9 @@ jobs:
       - name: Verify collector tests
         run: python -m unittest discover -s agent -p 'test_*.py'
       - name: Collect official, industry, editorial and public video listings
+        env:
+          CO_BRIEFING_GEMINI_API_KEY: ${{ secrets.CO_BRIEFING_GEMINI_API_KEY }}
+          CO_BRIEFING_GEMINI_MODEL: ${{ vars.CO_BRIEFING_GEMINI_MODEL }}
         run: python agent/collector.py --output docs/data/intelligence.json
       - name: Discover additional maritime publishers for manual review
         run: python agent/source_discovery.py
@@ -75,9 +78,15 @@ jobs:
           s=Path('docs/index.html').read_text(encoding='utf-8')
           assert "provenanceLabel(e)" in s, "Published bundle missing provenance labels"
           assert "watchUseGithub" in s, "Published bundle missing feed reset"
+          assert 'function ibBriefing(' in s and 'ibMountSettings();ibRefreshSettings();' in s, 'Published bundle missing Briefing RC3'
           assert 'const localFile=true;' not in s, "Published bundle still in file:// mode"
           print("Verified current Watch in published HTML")
           PY
+      - name: Verify briefing state, JavaScript and offline bundle
+        run: |
+          node --test agent/test_briefing_ui.mjs
+          node --check docs/sw.js
+          python agent/build_offline.py /tmp/co_briefing_offline.html
       - name: Package PWA website
         uses: actions/upload-pages-artifact@v4
         with:

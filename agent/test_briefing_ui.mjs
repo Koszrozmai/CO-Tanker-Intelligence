@@ -1,0 +1,13 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import {readFileSync} from 'node:fs';
+const ctx=vm.createContext({RELEASE_REFERENCE:{entries:[],sources:[],lessons:[]},URL,URLSearchParams,location:new URL('https://example.org/app/index.html'),navigator:{onLine:false},window:{addEventListener(){}},document:{getElementById(){return null},addEventListener(){}},localStorage:{getItem(){return null},setItem(){}}});
+vm.runInContext(readFileSync(new URL('../docs/always_on_ui.js',import.meta.url),'utf8').replace(/^import[^\n]*\n/,'').replace(/^export (?=function)/gm,''),ctx);
+const base={id:'a',url:'https://example.org/a',title:'Fixture',revision:1,source_id:'test',summary:'Local reader note'};
+const brief={version:1,article_revision:1,source_url:base.url,summary:'Source extract fixture',method:'structured_extraction',read_at:'2026-11-30T00:00:00Z'};
+const candidate={...base,summary:brief.summary,briefing:brief};
+test('enrichment preserves existing local summary',()=>{const r=ctx.ibMergeReleaseBriefing(base,candidate);assert.equal(r.summary,base.summary);assert.equal(r.briefing.summary,brief.summary);assert.equal(base.briefing,undefined);});
+test('different revision, ID, or URL cannot overwrite cached entry',()=>{for(const update of [{revision:2},{id:'other'},{url:'https://example.org/b'},{briefing:{...brief,source_url:'https://example.org/c'}}])assert.equal(ctx.ibMergeReleaseBriefing(base,{...candidate,...update}),base);});
+test('older enrichment cannot overwrite newer reading',()=>{const current={...base,briefing:{...brief,read_at:'2026-12-01T00:00:00Z'}};assert.equal(ctx.ibMergeReleaseBriefing(current,candidate),current);});
+test('legacy state retains notes and preferences',()=>{const v=ctx.readStore({seen:['x'],saved:['y'],answers:{a:1},notes:{x:'private fixture'},briefingPrefs:{enabled:false,comparison:'wrong'}});assert.equal(v.notes.x,'private fixture');assert.equal(v.seen[0],'x');assert.equal(v.saved[0],'y');assert.equal(v.briefingPrefs.enabled,false);assert.equal(v.briefingPrefs.comparison,true);});
