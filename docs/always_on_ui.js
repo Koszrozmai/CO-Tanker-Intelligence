@@ -21,7 +21,7 @@ function link(url,label) {
     a.href=target.href;a.target='_blank';a.rel='noopener noreferrer';return a;
   } catch {return element('span','micro','Original link unavailable');}
 }
-const defaults=()=>({url:defaultURL,seen:[],saved:[],answers:{},cached:null,lastRead:'',lastVisit:'',lastError:''});
+const defaults=()=>({url:defaultURL,seen:[],saved:[],answers:{},cached:null,lastRead:'',lastVisit:'',lastError:'',briefingPrefs:{enabled:true,summary:true,requirements:true,comparison:true,actions:true}});
 function validateFeed(data) {
   if(data?.schema_version!==1 || !['entries','lessons','sources'].every(k=>Array.isArray(data[k]) && data[k].length<=2000)) throw Error('Unsupported feed format');
   for(const e of data.entries) {
@@ -32,7 +32,8 @@ function validateFeed(data) {
   return data;
 }
 function readStore(data) {
-  const result=defaults();if(!data || typeof data!=='object')return result;
+  const result=defaults();if(!data || typeof data!=='object'||Array.isArray(data))return result;
+  for(const [key,value] of Object.entries(data))if(!Object.hasOwn(result,key))Object.defineProperty(result,key,{value,writable:true,enumerable:true,configurable:true});
   for(const key of ['url','lastRead','lastVisit','lastError']) if(typeof data[key]==='string')result[key]=data[key].slice(0,800);
   // Ignore a saved file: URL when moving from the offline file to the web edition.
   if(!result.url || (!extension && !localFile && result.url.startsWith('file:')))
@@ -40,6 +41,7 @@ function readStore(data) {
   for(const key of ['seen','saved']) if(Array.isArray(data[key]))result[key]=data[key].filter(v=>typeof v==='string').slice(-2000);
   if(data.answers && typeof data.answers==='object')result.answers=Object.fromEntries(Object.entries(data.answers).filter(([k,v])=>k.length<=140 && Number.isInteger(v)&&v>=0&&v<=2).slice(-1000));
   if(data.cached)try{result.cached=validateFeed(data.cached);}catch{}
+  for(const key of Object.keys(result.briefingPrefs))if(typeof data.briefingPrefs?.[key]==='boolean')result.briefingPrefs[key]=data.briefingPrefs[key];
   return result;
 }
 let watch=defaults();
@@ -102,7 +104,8 @@ function combineDeskFeed(primary,release,includeRelease) {
     if(url)byURL.set(url,entry);
   }
   // IDs, revisions and article content from the active feed remain authoritative.
-  primary.entries.forEach(add);
+  const releaseById=includeRelease&&release!==primary?new Map(release.entries.map(e=>[e.id,e])):new Map();
+  primary.entries.forEach(e=>add(ibMergeReleaseBriefing(e,releaseById.get(e.id))));
   if(includeRelease && release!==primary)release.entries.forEach(add);
   entries.sort(comparePublications);
   const searchIndex = new Map(entries.map(entry => {
@@ -139,7 +142,7 @@ function readingStamp(d) {
   const available=d.generated_at || d.reference_checked;
   const when=available?'Zbiór z '+date(available):'Brak daty zbioru';
   const local=localFile || navigator.onLine===false || !!(failure||watch.lastError);
-  return ['Aplikacja 2.9.3',local?'Kopia na urządzeniu':'',sync,when].filter(Boolean).join(' · ');
+  return ['Aplikacja 2.10.0 · Briefing RC3',local?'Kopia na urządzeniu':'',sync,when].filter(Boolean).join(' · ');
 }
 function isReference(d) {return ['REFERENCE_SNAPSHOT','NOT_DEPLOYED'].includes(d.collector_status)||!d.generated_at;}
 function statusLine(d) {
@@ -199,13 +202,113 @@ function provenanceChip(e) {
   node.title=e.publisher_review||'Weryfikuj informacje w źródle pierwotnym';
   return node;
 }
+/* Intelligence Briefing RC1: renderer; injected into always_on_ui.js. */
+const IB_DEFAULTS={enabled:true,summary:true,requirements:true,comparison:true,actions:true};
+function ibPrefs(data){
+  const out={...IB_DEFAULTS};for(const k of Object.keys(out))if(typeof data?.[k]==='boolean')out[k]=data[k];return out;
+}
+function ibSettings(){
+  const root=element('details','ib-settings');root.id='ibSettings';
+  root.append(element('summary','','Intelligence Briefing · display settings'));
+  const prefs=watch.briefingPrefs=ibPrefs(watch.briefingPrefs);
+  const form=element('div','ib-settings-fields');
+  const fields=[['enabled','Enable intelligent summaries'],['summary','Short article summary'],['requirements','Key requirements'],['comparison','Before vs. After'],['actions','Practical takeaways']];
+  for(const [key,title] of fields){
+    const row=element('label','ib-setting');const input=element('input','');input.type='checkbox';input.checked=prefs[key];input.disabled=key!=='enabled'&&!prefs.enabled;
+    input.addEventListener('change',()=>{watch.briefingPrefs=ibPrefs({...watch.briefingPrefs,[key]:input.checked});save();ibRefreshSettings();render();});
+    row.append(element('span','',title),input);form.append(row);input.dataset.pref=key;
+  }
+  root.append(form);return root;
+}
+function ibRefreshSettings(){
+  const prefs=ibPrefs(watch.briefingPrefs);
+  const existing=$('ibSettings');if(!existing)return;
+  for(const input of existing.querySelectorAll('input[data-pref]')){input.checked=prefs[input.dataset.pref];input.disabled=input.dataset.pref!=='enabled'&&!prefs.enabled;}
+}
+function ibMountSettings(){
+  if($('ibSettings'))return;
+  const root=$('watchEntries');if(root)root.before(ibSettings());
+}
+function ibText(value,max=800){return typeof value==='string'?value.trim().slice(0,max):'';}
+function ibSection(title,css=''){
+  const box=element('section','ib-section '+css);box.append(element('h4','ib-heading',title));return box;
+}
+function ibTable(items){
+  const dl=element('dl','ib-requirements');
+  for(const f of items.slice(0,8)){
+    const name=ibText(f?.label,80),value=ibText(f?.value,180);if(!name||!value)continue;
+    const row=element('div','ib-requirement'),term=element('dt','',name);if(ibText(f.scope,180))term.append(element('small','ib-scope',ibText(f.scope,180)));row.append(term,element('dd','',value));dl.append(row);
+  }return dl;
+}
+function ibComparison(items){
+  const root=element('div','ib-comparisons');
+  for(const f of items.slice(0,4)){
+    const before=ibText(f?.before,80),after=ibText(f?.after,80),delta=ibText(f?.delta,80);if(!before||!after||!delta)continue;
+    const card=element('div','ib-change');card.append(element('h5','',ibText(f.label,80)||'Changed requirement'));if(ibText(f.scope,180))card.append(element('p','ib-scope',ibText(f.scope,180)));
+    const pair=element('div','ib-pair');
+    for(const [i,name,value] of [[0,'PREVIOUS',before],[1,'NEW',after]]){
+      if(i)pair.append(element('span','ib-arrow','→'));
+      const side=element('div','ib-value');side.append(element('span','ib-caption',name),element('strong','',value));pair.append(side);
+    }
+    const highlight=element('div','ib-delta');highlight.append(element('strong','',delta),element('span','',f.direction==='increased'?'Value increased':f.direction==='decreased'?'Value decreased':'Change'));
+    card.append(pair,highlight);root.append(card);
+  }return root;
+}
+function ibBriefing(e,prefs=ibPrefs(watch.briefingPrefs)){
+  const b=e.briefing&&e.briefing.version===1?e.briefing:null;
+  const root=element('div','ib-briefing');
+  const stale=b&&b.article_revision!==undefined&&b.article_revision!==(e.revision||1);
+  const visible={enabled:true,summary:true,requirements:true,comparison:true,actions:true};
+  const content=(p)=>{
+    const wrap=element('div','ib-content');
+    if(stale&&(p.summary||p.requirements||p.comparison||p.actions)){wrap.append(element('p','ib-unavailable','Previous article revision. The current version has not yet been read.'));}
+    if(p.summary){
+      const summary=ibText(b?.summary||e.summary,1000);
+      if(summary){const s=ibSection(b?.method==='publisher_description'?'Publisher description (not full article)':b?.method==='source_excerpt'?'Short source excerpt':'Intelligence Briefing');s.append(element('p','',summary));wrap.append(s);}
+      else wrap.append(element('p','ib-unavailable','Briefing not available: the original article has not yet been read.'));
+    }
+    if(b?.kind==='regulatory'&&!stale){
+      if((p.requirements||p.comparison)&&ibText(b.regulatory_note,500))wrap.append(element('p','ib-unavailable',ibText(b.regulatory_note,500)));
+      if(p.requirements&&Array.isArray(b.requirements)&&b.requirements.length){const s=ibSection('Key requirements','ib-panel');s.append(ibTable(b.requirements));wrap.append(s);}
+      if(p.comparison){const s=ibSection('What has changed?','ib-panel');if(Array.isArray(b.changes)&&b.changes.length)s.append(ibComparison(b.changes));else s.append(element('p','ib-unavailable','Previous requirement not confirmed. Open the original instrument.'));wrap.append(s);}
+    }
+    if(p.actions&&!stale&&Array.isArray(b?.actions)&&b.actions.length){const s=ibSection(b.kind==='regulatory'?(b.actions_kind==='review_check'?'Chief Officer — review checklist':'Chief Officer — Practical actions'):'Practical takeaway');for(const a of b.actions.slice(0,3)){const value=ibText(a,500);if(value)s.append(element('p','',value));}wrap.append(s);}
+    if(b&&wrap.childElementCount){
+      const note=element('p','ib-source-note',(b.method==='publisher_description'?'RSS/Atom description only; full article not read. ':(b.method==='ai_summary'?'AI-assisted · ':'')+'Source content read; legal applicability not independently verified. ')+(b.read_at?ibText(b.read_at,10):''));wrap.append(note);
+    }
+    return wrap;
+  };
+  const active=prefs.enabled?prefs:{enabled:false};
+  const shown=content(active);if(shown.childElementCount)root.append(shown);
+  const applicable=['summary',...(b?.kind==='regulatory'?['requirements','comparison']:[]),...(b?.actions?.length?['actions']:[])];
+  if((b||e.summary)&&(!prefs.enabled||applicable.some(k=>!prefs[k]))){
+    const details=element('details','ib-more');const missing=prefs.enabled?Object.fromEntries(Object.keys(visible).map(k=>[k,k==='enabled'||!prefs[k]])):visible;
+    details.append(element('summary','',prefs.enabled?'Show hidden briefing details':'Show full briefing'),content(missing));root.append(details);
+  }
+  return root;
+}
+function ibPreviewText(e){
+  const p=ibPrefs(watch.briefingPrefs);if(!p.enabled||!p.summary)return '';
+  const text=ibText(e.briefing?.summary||e.summary,400);
+  return text&&e.briefing?.article_revision!==undefined&&e.briefing.article_revision!==(e.revision||1)?'Previous revision: '+text:text;
+}
+function ibMergeReleaseBriefing(entry,candidate){
+  const b=candidate?.briefing,old=entry.briefing;
+  if(!b||b.version!==1||candidate.id!==entry.id||candidate.url!==entry.url||b.source_url!==entry.url||b.article_revision!==(entry.revision||1)||(candidate.revision||1)!==(entry.revision||1))return entry;
+  if(old&&old.article_revision===(entry.revision||1)){
+    if(old.method!=='publisher_description'&&b.method==='publisher_description')return entry;
+    if(Date.parse(b.read_at||'')<=Date.parse(old.read_at||''))return entry;
+  }
+  return {...entry,briefing:b,summary:entry.summary&&!old?entry.summary:b.summary};
+}
+
 function article(e) {
   const card=element('article','watch-card'),head=element('div','watch-card-head');
   head.append(provenanceChip(e),element('span','watch-chip',e.source_name||e.source_id),element('span','watch-chip',e.topic||'General'));
   const title=element('h3','');title.append(link(e.url,e.title));
   card.append(head,title,element('p','micro',e.status_label||'Listing only · original pending'));
   if(e.discovery_channel==='public_media')card.append(element('p','micro','Z publicznego indeksu mediów CO Tanker Intelligence'));
-  if(e.summary)card.append(element('p','watch-summary',e.summary));
+  card.append(ibBriefing(e));
   const dates=[];
   if(e.published)dates.push('Opublikowano '+e.published);
   else if(mediaClasses.has(e.source_class))dates.push('Data publikacji niepodana');
@@ -229,7 +332,7 @@ function article(e) {
     card.classList.add('watch-openable');
     // Tapping the summary opens the publisher; review/save buttons keep their own actions.
     card.addEventListener('click',event=>{
-      if(event.target?.closest?.('a,button,summary,details,input,select,textarea'))return;
+      if(event.target?.closest?.('a,button,summary,details,input,select,textarea,.ib-briefing'))return;
       sourceLink.click();
     });
   }
@@ -251,7 +354,7 @@ function lesson(l) {
     if(selected!==undefined)result.textContent=(selected===q.answer?'Correct. ':'Review the original. ')+q.explanation;
     card.append(choices,result);
   } else for(const q of (l.questions||[]).slice(0,4))card.append(element('p','micro',q));
-  card.append(link(l.source_url,'Otwórz źródło'));return card;
+  const sourceLink=link(l.source_url,'Otwórz źródło ↗');if(sourceLink.tagName==='A')sourceLink.classList.add('watch-source-link');card.append(sourceLink);return card;
 }
 let lessonLimit=6;
 function renderLessons() {
@@ -272,6 +375,7 @@ function renderBriefPreview(d) {
     if(first) {
       $('leadMediaMeta').textContent=[(first.source_name||first.source_id).split(' · ')[0],'nieoficjalne',first.published?'Opublikowano '+first.published:'Data publikacji niepodana'].join(' · ');
       $('leadMediaTitle').textContent=first.title;leadLink.href=first.url;
+      let summary=$('leadMediaSummary');if(!summary){summary=element('p','briefing-preview-summary');summary.id='leadMediaSummary';lead.append(summary);}summary.textContent=ibPreviewText(first);summary.hidden=!summary.textContent;
     } else leadLink.removeAttribute('href');
   }
   const latest=eligible.filter(e=>e!==first).slice(0,3);
@@ -288,7 +392,7 @@ function renderBriefPreview(d) {
     const sourceLink=link(e.url,e.title);
     heading.append(sourceLink);
     card.append(element('div','briefing-preview-meta',meta),heading);
-    if(e.summary)card.append(element('p','briefing-preview-summary',e.summary));
+    const briefingText=ibPreviewText(e);if(briefingText)card.append(element('p','briefing-preview-summary',briefingText));
     if(sourceLink.tagName==='A'){
       card.addEventListener('click',ev=>{if(!ev.target?.closest?.('a,button,input,select,summary'))sourceLink.click();});
       card.title='Otwórz pełną publikację w oryginalnym źródle';
@@ -318,6 +422,7 @@ function render() {
   $('watchCounts').textContent=(isReference(d)?'Zbiór referencyjny':recent===null?'Pierwsza wizyta na urządzeniu':recent+' nowych lub zmienionych od poprzedniej wizyty')+' · '+unread+' nieprzeczytanych · '+d.lessons.length+' kart nauki';
   const briefing=d.briefing;
   $('watchBrief').textContent=briefing?'Przegląd dnia · '+briefing.day+' UTC · '+briefing.added+' nowych · '+briefing.amended+' zmienionych · '+briefing.checks+' przeglądów':'';
+  ibMountSettings();ibRefreshSettings();
   const root=$('watchEntries');root.replaceChildren();const rows=matchingEntries(d);
   const matches=$('watchMatches'),clear=$('watchClear');
   const channel=$('watchMediaControls');
