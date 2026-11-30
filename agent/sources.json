@@ -18,10 +18,10 @@
   },
   {
     "id": "imo_meetings",
-    "name": "IMO meeting summaries",
-    "url": "https://www.imo.org/en/mediacentre/meetingsummaries/pages/default.aspx",
+    "name": "IMO meeting summaries - MSC",
+    "url": "https://www.imo.org/en/mediacentre/meetingsummaries/pages/msc-default.aspx",
     "host": "www.imo.org",
-    "mode": "html",
+    "mode": "imo_meeting_table",
     "selector": "a[href*='/mediacentre/meetingsummaries/pages/']",
     "path_rule": "/meetingsummaries/",
     "topic": "IMO regulatory meetings",
@@ -29,7 +29,22 @@
     "source_class": "regulator",
     "editorial_review": "existing approved publisher",
     "channel": "website",
-    "xpath": "//a[contains(translate(@href,'ABCDEFGHIJKLMNOPQRSTUVWXYZ','abcdefghijklmnopqrstuvwxyz'),'/meetingsummaries/')]"
+    "xpath": "//tr[td]//td[1]//a[@href]"
+  },
+  {
+    "id": "imo_mepc",
+    "name": "IMO meeting summaries - MEPC",
+    "url": "https://www.imo.org/en/mediacentre/meetingsummaries/pages/mepc-default.aspx",
+    "host": "www.imo.org",
+    "mode": "imo_meeting_table",
+    "selector": "a[href*='/mediacentre/meetingsummaries/pages/']",
+    "path_rule": "/meetingsummaries/",
+    "topic": "IMO regulatory meetings",
+    "region": "Global",
+    "source_class": "regulator",
+    "editorial_review": "existing approved publisher",
+    "channel": "website",
+    "xpath": "//tr[td]//td[1]//a[@href]"
   },
   {
     "id": "cyprus",
@@ -49,14 +64,14 @@
   {
     "id": "paris",
     "name": "Paris MoU news",
-    "url": "https://parismou.org/posts/news/",
+    "url": "https://parismou.org/",
     "host": "parismou.org",
-    "mode": "html",
+    "mode": "paris_news",
     "selector": "article h2 a[href],article h3 a[href],h2.entry-title a[href],h3.entry-title a[href],a[href*='/posts/news/']",
-    "path_rule": "/2026/",
+    "path_rule": "",
     "topic": "PSC",
     "region": "Europe",
-    "xpath": "//a[contains(@href,'/2026/') and not(contains(@href,'/category/'))] | //article//h2//a[@href] | //article//h3//a[@href]",
+    "xpath": "//a[@href and contains(translate(normalize-space(string(.)),'ABCDEFGHIJKLMNOPQRSTUVWXYZ','abcdefghijklmnopqrstuvwxyz'),'read more')]",
     "source_class": "regulator",
     "editorial_review": "existing approved publisher",
     "channel": "website"

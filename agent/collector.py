@@ -64,7 +64,7 @@ def parse_html(source, content):
         title = clean(' '.join(a.itertext()))
         # Many official sites expose only "Read more" in the anchor. Use the
         # closest heading or enclosing news card, never fabricate the title.
-        if len(title) < 17 or title.lower() in ('read more','more','details','view'):
+        if source['mode'] not in ('imo_meeting_table','paris_news') and (len(title) < 17 or title.lower() in ('read more','more','details','view')):
             heading = a.xpath('ancestor::*[self::article or self::li or self::div][1]//*[self::h2 or self::h3 or self::h4][1]')
             if heading:
                 title = clean(' '.join(heading[0].itertext()))
@@ -73,7 +73,19 @@ def parse_html(source, content):
                 if parent:
                     title = clean(' '.join(parent[0].itertext()))
         published = None
-        if source['mode'] == 'cyprus':
+        if source['mode'] == 'imo_meeting_table':
+            cells = a.xpath('ancestor::tr[1]/td')
+            if len(cells) < 2:continue
+            published = parse_date(clean(' '.join(cells[1].itertext())))
+            if not published or int(published[:4]) < datetime.now(timezone.utc).year-1:continue
+        elif source['mode'] == 'paris_news':
+            match = re.match(r'^(\d{1,2} [A-Za-z]+ 20\d{2})\s+(.+?)\s+Read more$',title,re.I)
+            if not match:continue
+            try:published = parse_date(datetime.strptime(match[1],'%d %B %Y').date().isoformat())
+            except ValueError:continue
+            if not published:continue
+            title=match[2]
+        elif source['mode'] == 'cyprus':
             cells = a.xpath('ancestor::tr[1]/td')
             if len(cells) < 3:
                 continue
@@ -87,7 +99,8 @@ def parse_html(source, content):
                     published = parse_date(times[0].get('datetime') or ''.join(times[0].itertext()))
             if len(title) < 17:
                 continue
-        if 17 <= len(title) <= 420 and title.lower() not in ('read more','latest news','recent news'):
+        minimum = 8 if source['mode']=='imo_meeting_table' else 17
+        if minimum <= len(title) <= 420 and title.lower() not in ('read more','latest news','recent news'):
             found[link] = {'title':title[:200], 'url':link, 'published':published}
         if len(found) >= 35:
             break

@@ -250,20 +250,48 @@ def fetch_public(session,url,host,deadline):
     return None
 
 
+def briefing_queue(entries, registry):
+    """Fair backfill: official sources first, then other publishers; rotate 2:1.
+    Limit repeated reads and prioritize actual regulatory titles within each source.
+    Never let a burst of news from one publisher consume the entire budget.
+    """
+    stamp=utc(); now_dt=datetime.now(timezone.utc)
+    groups={True:{},False:{}}
+    for e in entries:
+        b=e.get('briefing') if isinstance(e.get('briefing'),dict) else {}
+        expiry=(now_dt-timedelta(days=7 if b.get('kind')=='regulatory' else 30)).isoformat(timespec='seconds').replace('+00:00','Z')
+        if b.get('version')==SCHEMA and b.get('method')!='publisher_description' and b.get('article_revision')==e.get('revision',1) and b.get('read_at','')>expiry:continue
+        if e.get('briefing_retry_after','')>stamp:continue
+        sid=e.get('source_id');src=registry.get(sid,{})
+        if e.get('link_scope')=='publisher_news_index' or src.get('source_class')=='social' or not allowed(e.get('url',''),src.get('host','')):continue
+        groups[src.get('source_class')=='regulator'].setdefault(sid,[]).append(e)
+    def key(e):
+        b=e.get('briefing') or {};title=e.get('title','')
+        return (b.get('method') not in (None,'publisher_description') and b.get('article_revision')==e.get('revision',1),not bool(REG.search(title) or REG_TITLE.search(title)),not bool(e.get('published')))
+    def rotate(group):
+        queues=[iter(sorted(items,key=key)) for items in group.values()]
+        while queues:
+            pending=[]
+            for q in queues:
+                item=next(q,None)
+                if item is not None:yield item;pending.append(q)
+            queues=pending
+    official,other=rotate(groups[True]),rotate(groups[False])
+    while True:
+        batch=[next(official,None),next(official,None),next(other,None)]
+        if all(x is None for x in batch):break
+        yield from (x for x in batch if x is not None)
+
+
 def enrich_entries(entries, registry, session=None, *, max_requests=MAX_REQUESTS, max_seconds=MAX_SECONDS):
     """Incremental bounded backfill; failed reads never erase previous briefings."""
     deadline=time.monotonic()+max_seconds; attempted=0; updated=0; ai_attempts=0
     key=os.environ.get('CO_BRIEFING_GEMINI_API_KEY','');model=os.environ.get('CO_BRIEFING_GEMINI_MODEL','')
     own=session is None;session=session or requests.Session()
     try:
-        for e in entries:
+        for e in briefing_queue(entries, registry):
             if attempted>=max_requests or time.monotonic()>=deadline:break
-            b=e.get('briefing') if isinstance(e.get('briefing'),dict) else {}
-            expiry=(datetime.now(timezone.utc)-timedelta(days=7 if b.get('kind')=='regulatory' else 30)).isoformat(timespec='seconds').replace('+00:00','Z')
-            if b.get('version')==SCHEMA and b.get('method')!='publisher_description' and b.get('article_revision')==e.get('revision',1) and b.get('read_at','')>expiry:continue
-            if e.get('briefing_retry_after','')>utc():continue
-            src=registry.get(e.get('source_id'),{})
-            if e.get('link_scope')=='publisher_news_index' or src.get('source_class')=='social' or not allowed(e.get('url',''),src.get('host','')):continue
+            src=registry[e['source_id']]
             attempted+=1
             try:
                 paragraphs=fetch_public(session,e['url'],src['host'],deadline)
