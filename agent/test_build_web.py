@@ -20,6 +20,13 @@ class PublishedAppTests(unittest.TestCase):
         self.assertIn('class="watch-dock"', html)
         self.assertIn('id="watchDirectory"', html)
 
+    def test_briefing_module_is_in_public_bundle(self):
+        html=prepare((APP/'index.html').read_text(encoding='utf-8'))
+        self.assertIn('function ibBriefing(',html)
+        self.assertIn('ibMountSettings();ibRefreshSettings();',html)
+        self.assertIn('Before vs. After',html)
+        self.assertIn('briefingPrefs',html)
+
     def test_build_idempotent(self):
         html=prepare((APP/'index.html').read_text(encoding='utf-8'))
         self.assertEqual(prepare(html),html)
