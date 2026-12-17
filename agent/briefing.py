@@ -3,7 +3,7 @@ Extract only supported facts; optional LLM paraphrase is deliberately separate.
 """
 from datetime import datetime, timezone, timedelta
 from urllib.parse import urlparse, urljoin, urldefrag
-import json, os, re, time
+import json, os, re, time, hashlib
 from lxml import html
 import requests
 
@@ -295,8 +295,15 @@ def enrich_entries(entries, registry, session=None, *, max_requests=MAX_REQUESTS
             attempted+=1
             try:
                 paragraphs=fetch_public(session,e['url'],src['host'],deadline)
+                old=e.get('briefing') or {}
+                body=hashlib.sha256(' '.join(paragraphs).encode()).hexdigest() if paragraphs else None
+                if body and old.get('body_sha256')==body and old.get('article_revision')==e.get('revision',1) and old.get('version')==SCHEMA:
+                    old['read_at']=utc()
+                    e.pop('briefing_retry_after',None)
+                    continue
                 brief=analyse(e['title'],paragraphs or [],e['url'])
                 if brief:
+                    if body:brief['body_sha256']=body
                     if key and model and ai_attempts<6 and brief['kind']=='article':
                         ai_attempts+=1
                         enriched=ai_paraphrase(session,e['title'],paragraphs,brief,key,model,deadline)

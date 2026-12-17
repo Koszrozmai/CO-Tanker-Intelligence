@@ -2,12 +2,13 @@ name: CO Tanker Intelligence - Check sources and deploy
 on:
   push:
     branches: [main]
-    paths-ignore:
-      - 'docs/data/**'
-      - 'docs/data/**/*'
+    paths: ['agent/window.json']
   workflow_dispatch:
-  schedule:
-    - cron: '17 */3 * * *'
+    inputs:
+      reason:
+        description: 'Documented technical exception or approved release'
+        required: true
+        type: string
 permissions:
   contents: write
   pages: write
@@ -16,7 +17,24 @@ concurrency:
   group: co-tanker-watch-pages
   cancel-in-progress: false
 jobs:
+  gate:
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+    outputs:
+      due: ${{ steps.guard.outputs.due }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: guard
+        env:
+          EXCEPTION_REASON: ${{ inputs.reason }}
+        run: python3 agent/window.py "$GITHUB_EVENT_NAME" >> "$GITHUB_OUTPUT"
   collect:
+    needs: gate
+    if: needs.gate.outputs.due == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment:
@@ -42,31 +60,16 @@ jobs:
           CO_BRIEFING_GEMINI_API_KEY: ${{ secrets.CO_BRIEFING_GEMINI_API_KEY }}
           CO_BRIEFING_GEMINI_MODEL: ${{ vars.CO_BRIEFING_GEMINI_MODEL }}
         run: python agent/collector.py --output docs/data/intelligence.json
-      - name: Discover additional maritime publishers for manual review
-        run: python agent/source_discovery.py
       - name: Save source status and feed history
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add docs/data/intelligence.json docs/data/source_candidates.json
-          if ! git diff --cached --quiet; then
-            # Preserve generated snapshots while updating to the latest code.
-            # No rebase of JSON snapshots: concurrent writes otherwise conflict.
-            cp docs/data/intelligence.json /tmp/co-intelligence-feed.json
-            cp docs/data/source_candidates.json /tmp/co-source-candidates.json
-            for attempt in 1 2 3; do
-              git fetch origin main
-              git reset --hard origin/main
-              cp /tmp/co-intelligence-feed.json docs/data/intelligence.json
-              cp /tmp/co-source-candidates.json docs/data/source_candidates.json
-              git add docs/data/intelligence.json docs/data/source_candidates.json
-              if git diff --cached --quiet; then break; fi
-              git commit -m "chore: refresh maritime intelligence and source candidates"
-              if git push origin HEAD:main; then break; fi
-              if [ "$attempt" -eq 3 ]; then exit 1; fi
-              sleep 3
-            done
-          fi
+          git add docs/data/intelligence.json docs/data/source_candidates.json docs/data/watch_delta.json
+          git fetch origin main
+          test "$(git rev-parse origin/main)" = "$GITHUB_SHA" || exit 1
+          git commit -m "chore: refresh maritime intelligence and public delta"
+          git push origin HEAD:main
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$(git rev-parse HEAD)"
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
       - name: Build Sea Glass dashboard for Pages
