@@ -6,6 +6,8 @@ Designed to run on GitHub Actions with a transparent static JSON output.
 """
 from __future__ import annotations
 import argparse
+import copy
+from review_delta import changes, atomic, key as review_key
 import hashlib
 import json
 import re
@@ -227,7 +229,8 @@ def read_json(path, fallback):
     try:return json.loads(Path(path).read_text(encoding='utf-8'))
     except (OSError,ValueError):return fallback
 
-def run(sources, previous, session=None, delay=0):
+def run(sources, previous, session=None, delay=0, listings=None):
+    previous=copy.deepcopy(previous)
     sess=session or requests.Session();current=now()
     old={x['id']:x for x in previous.get('entries',[]) if isinstance(x,dict) and 'id' in x}
     old_source={x['id']:x for x in previous.get('sources',[]) if isinstance(x,dict) and 'id' in x}
@@ -242,6 +245,7 @@ def run(sources, previous, session=None, delay=0):
                 item['status_label'] = listing_label(src)
         else:
             item.setdefault('source_label', 'NIEZWERYFIKOWANE · źródło spoza rejestru')
+    aliases={review_key(e):e['id'] for e in old.values() if e.get('url')}
     for src in sources:
         spec=dict(src);spec['url']=spec['url'].replace('{year}',str(datetime.now(timezone.utc).year))
         last = old_source.get(src['id'],{})
@@ -258,6 +262,9 @@ def run(sources, previous, session=None, delay=0):
             # Server-side hardcoded sources only, no arbitrary user-supplied URLs.
             if not allowed(spec['url'],src['host']):raise ValueError('Unapproved source domain')
             request_headers={**HEADERS}
+            rules=digest(json.dumps(spec,sort_keys=True)+'|parser-v2|'+str(datetime.now(timezone.utc).year))
+            if state.get('rules')!=rules:
+                for k in ('etag','modified','body_sha256'):state.pop(k,None)
             if state.get('etag'):request_headers['If-None-Match']=state['etag']
             if state.get('modified'):request_headers['If-Modified-Since']=state['modified']
             request_url=spec['url']
@@ -269,8 +276,10 @@ def run(sources, previous, session=None, delay=0):
                 response.close();request_url=candidate;redirects+=1
                 response=sess.get(request_url,headers=HEADERS,timeout=(6,18),allow_redirects=False,stream=True)
             if response.status_code==304:
-                if not state.get('last_success'):raise RuntimeError('Unexpected 304 without a prior successful check')
+                if redirects:raise RuntimeError("Unexpected 304 after redirect")
+                if not state.get('last_success') or not (state.get('etag') or state.get('modified')):raise RuntimeError('Unexpected 304 without a prior successful check')
                 state.update(ok=True,last_success=current,fetch_status='unchanged',next_attempt=None,consecutive_failures=0)
+                if listings is not None:listings[spec['url']]=None
                 health.append(state);continue
             if response.status_code==429:
                 retry_after=response.headers.get('Retry-After')
@@ -284,12 +293,22 @@ def run(sources, previous, session=None, delay=0):
             raw=bytes(buf)
             if not raw:raise RuntimeError('Empty response')
             sample=raw.decode(response.encoding or 'utf-8',errors='replace')
+            raw_hash=hashlib.sha256(raw).hexdigest()
+            if listings is not None:listings[spec['url']]=sample
+            if (state.get('body_sha256')==raw_hash and state.get('rules')==rules
+                and state.get('entry_state')==digest(json.dumps(sorted((e['id'],e.get('title'),e.get('published')) for e in old.values() if e.get('source_id')==src['id'])))):
+                if listings is not None:listings[spec['url']]=None
+                state.update(ok=True,last_success=current,fetch_status='hash_hit',next_attempt=None,consecutive_failures=0,
+                    etag=response.headers.get('ETag'),modified=response.headers.get('Last-Modified'))
+                health.append(state);continue
             entries=parse_news_sections(spec,sample) if spec.get('mode')=='news_sections' else parse_feed(spec,sample) if '<rss' in sample[:400].lower() or '<feed' in sample[:400].lower() else parse_html(spec,sample)
             if not entries:raise RuntimeError('No matching publications: layout, permissions or selector may have changed')
             for doc in entries:
                 if not relevant_to_co(doc['title'], src):
                     continue
                 item_id=digest(src['id']+'|'+doc['url']+'|'+(doc['title'] if doc.get('link_scope') else ''));topic=classify(doc['title'],spec)
+                ident=review_key(dict(source_id=src['id'],url=doc['url'],id=item_id))
+                if item_id not in old:item_id=aliases.setdefault(ident,item_id)
                 if item_id in old:
                     old[item_id]['last_seen']=current
                     previous_item=old[item_id]
@@ -308,7 +327,8 @@ def run(sources, previous, session=None, delay=0):
                 merge_description(old[item_id],doc.get('description'))
                 new+=1
                 state['last_change_detected']=current
-            state.update(next_attempt=None,consecutive_failures=0,fetch_status='ok')
+            state.update(next_attempt=None,consecutive_failures=0,fetch_status='ok',rules=rules,body_sha256=raw_hash,
+                entry_state=digest(json.dumps(sorted((e['id'],e.get('title'),e.get('published')) for e in old.values() if e.get('source_id')==src['id']))))
             state['ok']=True;state['last_success']=current;state['entry_count']=len(entries);state['error']=None
             state['etag']=str(response.headers.get('ETag',''))[:200] or None
             state['modified']=str(response.headers.get('Last-Modified',''))[:200] or None
@@ -338,6 +358,9 @@ def run(sources, previous, session=None, delay=0):
     newest=sorted(relevant,key=lambda x:x.get('changed_at') or x.get('discovered_at',''),reverse=True)[:MAX_ENTRIES]
     # Suggest a limited number of source-based exercises. No invented regulatory interpretations.
     training=[study_card(it) for it in newest[:50]]
+    for st in health:
+        if not st.get('deferred'):
+            st['history']=(st.get('history',[])+[{'at':current,'status':st['fetch_status'],'error':st.get('error')}])[-12:]
     return {'schema_version':1,'generated_at':current,'collector_status':'RUN_COMPLETED' if all(x['ok'] for x in health) else 'PARTIAL' if any(x['ok'] for x in health) else 'ALL_SOURCES_FAILED',
             'entries':newest,'lessons':training,'sources':health,'new_links_this_run':new,
             'disclaimer':'All items show publisher provenance; editorial, industry and social posts are NOT official legal sources. Discovery from listings/RSS, not independently verified regulations. Confirm any legal or onboard action in primary instruments and approved SMS.'}
@@ -350,9 +373,14 @@ def main():
     prior=json.loads(out.read_text(encoding='utf-8')) if out.exists() else {'entries':[],'sources':[]}
     if not isinstance(prior,dict) or not isinstance(prior.get('entries'),list) or not isinstance(prior.get('sources'),list):
         sys.exit('Existing feed is invalid. Restore the previous snapshot before writing.')
-    result=run(sources,prior,delay=max(0,min(a.delay,3)))
+    listings={}
+    result=run(sources,prior,delay=max(0,min(a.delay,3)),listings=listings)
     result['briefing_collection']=enrich_entries(result['entries'],{s['id']:s for s in sources})
-    temp=out.with_suffix('.tmp');temp.write_text(json.dumps(result,ensure_ascii=False,indent=2),encoding='utf-8');temp.replace(out)
+    atomic(out.with_name('watch_delta.json'),changes(prior,result))
+    if out.resolve()==DEFAULT_OUTPUT.resolve():
+        from source_discovery import main as discover
+        discover(listings,{s['url'] for s in sources})
+    atomic(out,result)
     print('Collector completed:',result['new_links_this_run'],'new links; successful sources',sum(x['ok'] for x in result['sources']),'/',len(sources),'output:',out)
     if not any(x['ok'] for x in result['sources']):print('WARNING: All sources failed; status retained in public feed',file=sys.stderr)
 

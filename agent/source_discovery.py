@@ -62,18 +62,26 @@ def candidates_from_html(base,markup,registered):
                      "note":"Outbound link only. No credibility, identity or content verification performed."}
     return list(found.values())
 
-def discover(seeds=SEEDS,fetch=None):
+def discover(seeds=SEEDS,fetch=None,listings=None,covered=None):
     fetch=fetch or requests.Session()
     registered={domain(x["host"]) for x in json.loads((ROOT/"agent/sources.json").read_text("utf-8"))}
     pending={}
     checks=[]
     for seed in seeds:
         try:
-            r=fetch.get(seed,timeout=(5,12),allow_redirects=False,
-                        headers={"User-Agent":"CO-Tanker-Intelligence/1.6 (public publisher discovery)"})
-            if r.status_code!=200 or len(r.content)>900000:
-                raise ValueError("HTTP "+str(r.status_code)+" or oversized response")
-            for c in candidates_from_html(seed,r.text,registered):
+            if seed in (covered or set()):
+                if seed not in (listings or {}):
+                    checks.append({'seed':seed,'status':'collector_unavailable'});continue
+                markup=listings[seed]
+                if markup is None:
+                    checks.append({'seed':seed,'status':'unchanged'});continue
+            else:
+                r=fetch.get(seed,timeout=(5,12),allow_redirects=False,
+                            headers={"User-Agent":"CO-Tanker-Intelligence/1.6 (public publisher discovery)"})
+                if r.status_code!=200 or len(r.content)>900000:
+                    raise ValueError("HTTP "+str(r.status_code)+" or oversized response")
+                markup=r.text
+            for c in candidates_from_html(seed,markup,registered):
                 pending.setdefault(c["host"],c)
             checks.append({"seed":seed,"status":"ok"})
         except (requests.RequestException,ValueError) as ex:
@@ -82,9 +90,9 @@ def discover(seeds=SEEDS,fetch=None):
             "approval_policy":"All candidates remain inactive pending publisher identity, editorial quality, HTTPS and access review",
             "candidates":list(pending.values())[:80],"checks":checks}
 
-def main():
+def main(listings=None,covered=None):
     output=ROOT/"docs/data/source_candidates.json"
-    fresh=discover()
+    fresh=discover(listings=listings,covered=covered)
     prior={}
     if output.exists():
         try:prior=json.loads(output.read_text("utf-8"))

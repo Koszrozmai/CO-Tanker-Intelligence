@@ -1,0 +1,6 @@
+[
+ {"name":"ICS","url":"https://www.ics-shipping.org/news-and-press/","enabled":false},
+ {"name":"IACS","url":"https://iacs.org.uk/resolutions/unified-requirements","enabled":false},
+ {"name":"MAIB","url":"https://www.gov.uk/maib-reports","enabled":false},
+ {"name":"IMO chemicals index","url":"https://www.imo.org/en/ourwork/environment/pages/chemicalsreportingforms.aspx","enabled":false}
+]
